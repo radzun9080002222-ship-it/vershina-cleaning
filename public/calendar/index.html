@@ -452,13 +452,17 @@ main{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
   // ---------- форматирование ----------
   const fTime = new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
   // Города не по Москве: время заказа показываем по местному, чтобы бригада не опоздала
-  const CITY_TZ = { "Новый Уренгой": "Asia/Yekaterinburg", "Салехард": "Asia/Yekaterinburg" };
-  const fLocal = {};
-  const localTime = (d, city) => {
-    const tz = CITY_TZ[city];
-    if (!tz) return fTime.format(d);
-    fLocal[tz] = fLocal[tz] || new Intl.DateTimeFormat("ru-RU", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
-    return fLocal[tz].format(d);
+  const fLocal = new Map();
+  const localClock = (tz) => {
+    if (!tz || tz === TZ) return fTime;
+    if (!fLocal.has(tz)) {
+      try {
+        fLocal.set(tz, new Intl.DateTimeFormat("ru-RU", { timeZone: tz, hour: "2-digit", minute: "2-digit" }));
+      } catch {
+        fLocal.set(tz, fTime);
+      }
+    }
+    return fLocal.get(tz);
   };
   const fDayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
   const fDay = new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" });
@@ -568,6 +572,8 @@ main{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
     const e = o.end ? new Date(o.end) : null;
     const isNow = s && e && s.getTime() <= now && now < e.getTime() && !isClosed(o);
     const st = STAGES[progressOf(o).stage];
+    const clock = localClock(o.cityTimeZone);
+    const cityNote = { paused: "Приём заказов на паузе", closed: "Приём заказов закрыт", planned: "Запуск города в планах" }[o.cityStatus];
     const calendarNote = ["partial", "moved"].includes(o.status) ? STATUS[o.status] : null;
     const title = esc(o.service || "Заказ") + (o.area ? ` <em>· ${esc(String(o.area).replace(".", ","))} м²</em>` : "");
     const addr = [o.address, o.entrance ? `подъезд ${o.entrance}` : ""].filter(Boolean).join(", ");
@@ -588,12 +594,13 @@ main{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
     const showTitle = o.title && o.title.trim().toLowerCase() !== [o.service, o.area ? o.area + " м²" : ""].filter(Boolean).join(", ").toLowerCase();
     return `<article class="card${isNow ? " now" : ""}${progressOf(o).stage === "cancelled" ? " cancel" : ""}">
       <div class="time">
-        ${o.allDay ? "<b>Весь</b><span>день</span>" : `<b>${s ? localTime(s, o.city) : "—"}</b><span>${e ? "до " + localTime(e, o.city) : ""}</span>${CITY_TZ[o.city] ? '<span class="loc">местное</span>' : ""}`}
+        ${o.allDay ? "<b>Весь</b><span>день</span>" : `<b>${s ? clock.format(s) : "—"}</b><span>${e ? "до " + clock.format(e) : ""}</span>${clock !== fTime ? '<span class="loc">местное</span>' : ""}`}
         <div class="bar-v"></div>
       </div>
       <div class="body">
         <div class="tags">
           ${o.city ? `<span class="tag city">${esc(o.city)}</span>` : ""}
+          ${cityNote ? `<span class="tag st-open">${esc(cityNote)}</span>` : ""}
           <span class="tag ${st[1]}">${st[0]}</span>
           ${calendarNote ? `<span class="tag ${calendarNote[1]}">${calendarNote[0]}</span>` : ""}
         </div>
