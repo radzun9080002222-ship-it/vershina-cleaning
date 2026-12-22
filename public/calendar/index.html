@@ -202,6 +202,7 @@ main{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
 .checklist-links{display:grid;gap:8px}
 .checklist-download{min-height:46px;justify-content:space-between;gap:8px;padding:9px 12px;color:var(--ink);text-align:left}
 .checklist-download span{display:inline-flex;align-items:center;gap:5px;flex:none;color:var(--brand-dark)}
+.checklist-download small{display:block;color:var(--brand-dark);margin-bottom:3px}
 .checklist-download svg{width:16px;height:16px}
 .checklist-download:hover{border-color:var(--brand);background:var(--brand-soft)}
 .checklist-download:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
@@ -880,9 +881,11 @@ main{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
   // ---------- поиск команды и отметки бригадира ----------
   const toolNames = { cleaners: "Найти клинера", chats: "Городские чаты", status: "Статус заказа", checklists: "Чек-листы" };
   const checklists = [
-    ["Влажная уборка", "wet-cleaning.pdf", "Вершина - чек-лист влажной уборки.pdf"],
-    ["Генеральная уборка", "deep-cleaning.pdf", "Вершина - чек-лист генеральной уборки.pdf"],
-    ["Уборка после ремонта", "post-renovation.pdf", "Вершина - чек-лист после ремонта.pdf"],
+    ["Влажная уборка", "wet-cleaning", /^(влажная|wet$)/],
+    ["Генеральная уборка", "deep-cleaning", /^(генеральная(?! (уборка )?с окнами)|general$)/],
+    ["Генеральная с окнами", "general-windows", /^(фасадная генеральная|генеральная( уборка)? с окнами|facadegeneral$)/],
+    ["После ремонта", "post-renovation", /^((уборка )?после ремонта|repair$)/],
+    ["Всё включено", "all-inclusive", /^(все включено|под ключ|allinclusive$)/],
   ];
   const cleanerKinds = { private: "Частник", team: "Бригада", company: "Клининговая компания", other: "Другое" };
   const filters = [["all", "Все"], ["private", "Частники"], ["team", "Бригады"], ["company", "Клининговые компании"], ["phone", "С телефоном"], ["dry", "Химчистка"]];
@@ -954,11 +957,22 @@ main{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
       </div><p class="staff-state-note" id="staffProgressMessage" role="status">${esc(message)}</p>`;
   }
 
-  function renderChecklists() {
+  function renderChecklists(order) {
+    // The full estimate distinguishes a window-inclusive tariff from a plain window order.
+    let preferred;
+    for (const raw of [...(order?.items || []), order?.service]) {
+      const name = (raw || "").trim().toLowerCase().replace(/ё/g, "е");
+      preferred = checklists.find(([, , pattern]) => pattern.test(name));
+      if (preferred) break;
+    }
+    const files = preferred ? [preferred, ...checklists.filter(item => item !== preferred)] : checklists;
     $("staffToolBody").innerHTML = `<div class="checklist-links">
-      ${checklists.map(([title, path, filename]) => `<a class="staff-link checklist-download" href="/calendar/checklists/${path}" download="${esc(filename)}">
-        ${esc(title)}<span>${ICON.download} PDF</span>
-      </a>`).join("")}
+      ${files.map(item => {
+        const [title, path] = item;
+        return `<a class="staff-link checklist-download" href="/calendar/checklists/${path}.pdf?v=20261222" download="Вершина — Чек-лист — ${title}.pdf">
+          <div>${item === preferred ? "<small>По тарифу заказа</small>" : ""}${title}</div><span>${ICON.download} PDF</span>
+        </a>`;
+      }).join("")}
     </div>`;
   }
 
@@ -972,7 +986,7 @@ main{padding:6px 0 calc(40px + env(safe-area-inset-bottom))}
     $("staffToolCity").textContent = action === "checklists" ? "" : order.city || "Город не указан";
     $("staffToolBody").textContent = "Загружаем…";
     if (!wasOpen) $("staffTools").showModal();
-    if (action === "checklists") { renderChecklists(); return; }
+    if (action === "checklists") { renderChecklists(order); return; }
     if (action === "status") { renderStatus(orderId); return; }
     try {
       const result = await load(savedPin, { action, orderId });
